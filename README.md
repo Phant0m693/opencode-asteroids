@@ -38,6 +38,12 @@ Luego visita `http://localhost:3000`.
 | Mediano   | 50     |
 | Pequeño   | 100    |
 
+## Power-ups
+
+| Power-up | Efecto | Cómo se obtiene |
+| --- | --- | --- |
+| **Velocidad** (rayo cian) | La nave se propulsa al doble de velocidad durante 5 segundos. Se pierde al morir y el HUD muestra el tiempo restante. | Al destruir un asteroide puede aparecer un pickup flotante (12 % de probabilidad, 12 s en pantalla); la nave lo recoge al tocarlo. Volver a recogerlo reinicia el temporizador a 5 s. |
+
 ## Características
 
 - 3 vidas con invencibilidad temporal al reaparecer (parpadeo)

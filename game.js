@@ -133,6 +133,7 @@ class Ship {
     this.invincible    = 3;
     this.shootCooldown = 0;
     this.dead          = false;
+    this.trail         = [];   // últimas posiciones cuando rige "Velocidad"
   }
 
   update(dt) {
@@ -147,16 +148,27 @@ class Ship {
     if (keys['ArrowLeft'])  this.angle -= ROT * dt;
     if (keys['ArrowRight']) this.angle += ROT * dt;
 
+    // "Velocidad": el doble de propulsión mientras dura el efecto (5 s)
+    const boost = speedTimer > 0 ? 2 : 1;
+
     this.thrusting = !!keys['ArrowUp'];
     if (this.thrusting) {
-      this.vx += Math.cos(this.angle) * THRUST * dt;
-      this.vy += Math.sin(this.angle) * THRUST * dt;
+      this.vx += Math.cos(this.angle) * THRUST * boost * dt;
+      this.vy += Math.sin(this.angle) * THRUST * boost * dt;
     }
 
     this.vx *= DRAG;
     this.vy *= DRAG;
     this.x = wrap(this.x + this.vx * dt, W);
     this.y = wrap(this.y + this.vy * dt, H);
+
+    // Estela tras la nave mientras el efecto está activo
+    if (boost > 1) {
+      this.trail.unshift({ x: this.x, y: this.y, angle: this.angle });
+      if (this.trail.length > 8) this.trail.pop();
+    } else if (this.trail.length > 0) {
+      this.trail.pop();
+    }
   }
 
   tryShoot() {
@@ -168,10 +180,35 @@ class Ship {
     return [new Bullet(ox, oy, this.angle)];
   }
 
+  // Silueta clásica: triángulo con muesca trasera (usa la transformación actual)
+  drawHull() {
+    ctx.beginPath();
+    ctx.moveTo( 20,  0);   // nariz
+    ctx.lineTo(-12, -9);   // ala izquierda
+    ctx.lineTo( -7,  0);   // muesca trasera
+    ctx.lineTo(-12,  9);   // ala derecha
+    ctx.closePath();
+    ctx.stroke();
+  }
+
   draw() {
     if (this.dead) return;
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
+
+    // Estela/fantasmas mientras rige "Velocidad"
+    for (let i = 0; i < this.trail.length; i++) {
+      const t = this.trail[i];
+      const alpha = 0.28 * (1 - i / Math.max(this.trail.length, 1));
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate(t.angle);
+      ctx.strokeStyle = `rgba(79, 227, 255, ${alpha.toFixed(2)})`;
+      ctx.lineWidth   = 1.5;
+      ctx.lineJoin    = 'round';
+      this.drawHull();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(this.x, this.y);
@@ -180,14 +217,7 @@ class Ship {
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
 
-    // Silueta clásica: triángulo con muesca trasera
-    ctx.beginPath();
-    ctx.moveTo( 20,  0);   // nariz
-    ctx.lineTo(-12, -9);   // ala izquierda
-    ctx.lineTo( -7,  0);   // muesca trasera
-    ctx.lineTo(-12,  9);   // ala derecha
-    ctx.closePath();
-    ctx.stroke();
+    this.drawHull();
 
     // Llama del propulsor
     if (this.thrusting && Math.random() > 0.35) {
@@ -199,6 +229,56 @@ class Ship {
       ctx.stroke();
     }
 
+    ctx.restore();
+  }
+}
+
+// ── Power-up "Velocidad" ──────────────────────────────────────────────────────
+const SPEED_DURATION  = 5;     // s que dura el efecto
+const SPEED_DROP_CHANCE = 0.12; // probabilidad de caída al destruir un asteroide
+const SPEED_MAX_ON_FIELD = 2;  // pickups simultáneos como máximo
+
+class SpeedPowerUp {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.radius = 10;
+    this.ttl = 12;   // s en el campo antes de desaparecer
+    this.rot = 0;
+    this.dead = false;
+  }
+
+  update(dt) {
+    this.rot += dt * 1.5;
+    this.ttl -= dt;
+    if (this.ttl <= 0) this.dead = true;
+  }
+
+  draw() {
+    // Parpadea en los últimos 3 s a modo de aviso
+    if (this.ttl < 3 && Math.floor(this.ttl * 8) % 2 === 0) return;
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(Math.sin(this.rot) * 0.25);
+    // Pulso suave de tamaño
+    const s = 1 + Math.sin(this.rot * 2) * 0.12;
+    ctx.scale(s, s);
+    ctx.strokeStyle = '#4fe3ff';
+    ctx.fillStyle = 'rgba(79, 227, 255, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    // Rayo vectorial
+    ctx.beginPath();
+    ctx.moveTo( 3, -11);
+    ctx.lineTo(-5,   1);
+    ctx.lineTo(-1,   1);
+    ctx.lineTo(-3,  11);
+    ctx.lineTo( 5,  -1);
+    ctx.lineTo( 1,  -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -236,10 +316,11 @@ class Particle {
 }
 
 // ── Estado del juego ──────────────────────────────────────────────────────────
-let ship, bullets, asteroids, particles;
+let ship, bullets, asteroids, particles, powerUps;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
+let speedTimer = 0;   // tiempo restante del power-up "Velocidad" (0 = inactivo)
 
 function spawnAsteroids(count) {
   const SAFE_DIST = 130;
@@ -258,6 +339,8 @@ function initGame() {
   bullets   = [];
   asteroids = [];
   particles = [];
+  powerUps    = [];
+  speedTimer  = 0;
   score  = 0;
   lives  = 3;
   level  = 1;
@@ -269,6 +352,8 @@ function nextLevel() {
   level++;
   bullets   = [];
   particles = [];
+  powerUps  = [];
+  // speedTimer se conserva: el efecto sigue corriendo entre niveles
   ship.reset();
   spawnAsteroids(3 + level);
 }
@@ -279,6 +364,7 @@ function explode(x, y, count = 8) {
 
 function killShip() {
   explode(ship.x, ship.y, 14);
+  speedTimer = 0;   // "Velocidad" se pierde al morir
   ship.dead = true;
   lives--;
   if (lives <= 0) {
@@ -312,13 +398,27 @@ function update(dt) {
     bullets.push(...ship.tryShoot());
   }
 
+  if (speedTimer > 0) speedTimer = Math.max(0, speedTimer - dt);
+
   ship.update(dt);
   bullets.forEach(b => b.update(dt));
   asteroids.forEach(a => a.update(dt));
   particles.forEach(p => p.update(dt));
+  powerUps.forEach(p => p.update(dt));
 
   bullets   = bullets.filter(b => !b.dead);
   particles = particles.filter(p => !p.dead);
+  powerUps  = powerUps.filter(p => !p.dead);
+
+  // Nave vs power-up "Velocidad": recogerlo (re)inicia el efecto en 5 s
+  for (const p of powerUps) {
+    if (!p.dead && dist(ship, p) < ship.radius + p.radius) {
+      p.dead = true;
+      speedTimer = SPEED_DURATION;
+      explode(p.x, p.y, 6);
+    }
+  }
+  powerUps = powerUps.filter(p => !p.dead);
 
   // Bala vs asteroide
   const newAsteroids = [];
@@ -329,6 +429,9 @@ function update(dt) {
         a.dead = true;
         score += POINTS[a.size];
         explode(a.x, a.y, a.size * 5);
+        // El asteroide puede soltar el power-up "Velocidad"
+        if (powerUps.length < SPEED_MAX_ON_FIELD && Math.random() < SPEED_DROP_CHANCE)
+          powerUps.push(new SpeedPowerUp(a.x, a.y));
         newAsteroids.push(...a.split());
       }
     }
@@ -375,6 +478,12 @@ function drawHUD() {
   ctx.textAlign = 'left';
   ctx.fillText(`SCORE  ${score}`, 14, 26);
 
+  if (speedTimer > 0) {
+    ctx.fillStyle = '#4fe3ff';
+    ctx.fillText(`VELOCIDAD  ${speedTimer.toFixed(1)}s`, 14, 46);
+    ctx.fillStyle = '#fff';
+  }
+
   ctx.textAlign = 'center';
   ctx.fillText(`NIVEL ${level}`, W / 2, 26);
 
@@ -399,6 +508,7 @@ function draw() {
 
   particles.forEach(p => p.draw());
   asteroids.forEach(a => a.draw());
+  powerUps.forEach(p => p.draw());
   bullets.forEach(b => b.draw());
   ship.draw();
 
