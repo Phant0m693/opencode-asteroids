@@ -37,6 +37,17 @@ Luego visita `http://localhost:3000`.
 | Grande    | 20     |
 | Mediano   | 50     |
 | Pequeño   | 100    |
+| Estrella fugaz | 200 |
+
+## Estrella fugaz
+
+| Característica | Detalle |
+| --- | --- |
+| Apariencia | Asteroide dorado con estela, mucho más rápido que los normales (~210 px/s frente a 32–85 px/s) |
+| Aparición | Desde el nivel 2, con un 35 % de probabilidad por nivel y un máximo de una estrella activa a la vez. Entra por un borde y cruza el campo hacia el interior |
+| Duración | Desaparece sola a los 7 segundos (parpadea y se desvanece antes de apagarse), sin dar puntos |
+| Al destruirla | Otorga 200 puntos y se parte en dos asteroides pequeños |
+| Fin de nivel | No bloquea el avance: si es el único objeto en pantalla, el nivel termina igualmente |
 
 ## Power-ups
 
@@ -49,3 +60,4 @@ Luego visita `http://localhost:3000`.
 - 3 vidas con invencibilidad temporal al reaparecer (parpadeo)
 - Asteroides se parten en fragmentos más pequeños al ser destruidos
 - Partículas de explosión al destruir asteroides
+- Estrella fugaz dorada: rápida, vale 200 puntos y desaparece a los pocos segundos

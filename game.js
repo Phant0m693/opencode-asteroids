@@ -68,6 +68,9 @@ class Asteroid {
     this.y    = y;
     this.size = size;
     this.radius = RADII[size];
+    this.points = POINTS[size];
+    this.color = '#fff';
+    this.isShootingStar = false;
     this.dead = false;
 
     const angle = rand(0, Math.PI * 2);
@@ -105,7 +108,7 @@ class Asteroid {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.rot);
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = this.color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
     ctx.beginPath();
@@ -113,6 +116,80 @@ class Asteroid {
     for (let i = 1; i < this.verts.length; i++)
       ctx.lineTo(this.verts[i][0], this.verts[i][1]);
     ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ── Estrella fugaz ────────────────────────────────────────────────────────────
+// Asteroide especial: mucho más rápido que los normales, aparece desde un
+// borde y desaparece sola a los pocos segundos. No bloquea el fin de nivel.
+const STAR_MIN_LEVEL = 1;
+const STAR_CHANCE    = 0.60;  // probabilidad de aparición por nivel
+const STAR_TTL       = 7;     // s que permanece en pantalla
+const STAR_SPEED     = 210;   // px/s (los asteroides normales van a 32–85)
+const STAR_POINTS    = 200;
+
+class ShootingStar extends Asteroid {
+  constructor(x, y, angle) {
+    super(x, y, 2);
+    const speed = STAR_SPEED + rand(-20, 20);
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.ttl = STAR_TTL;
+    this.points = STAR_POINTS;
+    this.color = '#ffd24a';
+    this.isShootingStar = true;
+  }
+
+  update(dt) {
+    super.update(dt);
+    this.ttl -= dt;
+    if (this.ttl <= 0) this.dead = true;
+  }
+
+  split() {
+    return [
+      new Asteroid(this.x, this.y, 1),
+      new Asteroid(this.x, this.y, 1),
+    ];
+  }
+
+  draw() {
+    // Parpadea en los últimos 2 s y se desvanece en el último segundo y medio
+    if (this.ttl < 2 && Math.floor(this.ttl * 10) % 2 === 0) return;
+    const alpha = this.ttl < 1.5 ? Math.max(0.15, this.ttl / 1.5) : 1;
+
+    ctx.save();
+
+    // Estela tras la estrella, alineada con su velocidad. Se omite si la
+    // cola quedaría fuera del campo (el mundo es toroidal y se vería cortada)
+    const mag = Math.hypot(this.vx, this.vy) || 1;
+    const tx = this.x - (this.vx / mag) * 70;
+    const ty = this.y - (this.vy / mag) * 70;
+    if (tx >= 0 && tx <= W && ty >= 0 && ty <= H) {
+      ctx.strokeStyle = `rgba(255, 210, 74, ${(0.55 * alpha).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(this.x, this.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = alpha;
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.rot);
+    ctx.strokeStyle = this.color;
+    ctx.fillStyle = 'rgba(255, 210, 74, 0.25)';
+    ctx.lineWidth   = 1.5;
+    ctx.lineJoin    = 'round';
+    ctx.beginPath();
+    ctx.moveTo(this.verts[0][0], this.verts[0][1]);
+    for (let i = 1; i < this.verts.length; i++)
+      ctx.lineTo(this.verts[i][0], this.verts[i][1]);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
     ctx.restore();
   }
@@ -334,6 +411,24 @@ function spawnAsteroids(count) {
   }
 }
 
+function spawnShootingStar() {
+  if (level < STAR_MIN_LEVEL) return;
+  if (asteroids.some(a => a.isShootingStar)) return;
+  if (Math.random() >= STAR_CHANCE) return;
+
+  // Entra por un borde al azar y se dirige hacia el interior con un
+  // ligero desvío respecto al centro (nunca hacia afuera)
+  let x, y;
+  switch (randInt(0, 3)) {
+    case 0:  x = rand(0, W); y = 0; break;
+    case 1:  x = W; y = rand(0, H); break;
+    case 2:  x = rand(0, W); y = H; break;
+    default: x = 0; y = rand(0, H);
+  }
+  const angle = Math.atan2(H / 2 - y, W / 2 - x) + rand(-0.55, 0.55);
+  asteroids.push(new ShootingStar(x, y, angle));
+}
+
 function initGame() {
   ship          = new Ship();
   bullets   = [];
@@ -346,6 +441,7 @@ function initGame() {
   level  = 1;
   state  = 'playing';
   spawnAsteroids(4);
+  spawnShootingStar();
 }
 
 function nextLevel() {
@@ -355,7 +451,9 @@ function nextLevel() {
   powerUps  = [];
   // speedTimer se conserva: el efecto sigue corriendo entre niveles
   ship.reset();
+  asteroids = [];   // descarta una estrella fugaz solitaria al cerrar el nivel
   spawnAsteroids(3 + level);
+  spawnShootingStar();
 }
 
 function explode(x, y, count = 8) {
@@ -389,6 +487,7 @@ function update(dt) {
     particles.forEach(p => p.update(dt));
     particles = particles.filter(p => !p.dead);
     asteroids.forEach(a => a.update(dt));
+    asteroids = asteroids.filter(a => !a.dead);
     if (deadTimer <= 0) { state = 'playing'; ship.reset(); }
     return;
   }
@@ -427,7 +526,7 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += POINTS[a.size];
+        score += a.points;
         explode(a.x, a.y, a.size * 5);
         // El asteroide puede soltar el power-up "Velocidad"
         if (powerUps.length < SPEED_MAX_ON_FIELD && Math.random() < SPEED_DROP_CHANCE)
@@ -449,8 +548,8 @@ function update(dt) {
     }
   }
 
-  // Nivel completado
-  if (asteroids.length === 0) nextLevel();
+  // Nivel completado (la estrella fugaz sola no bloquea el avance)
+  if (!asteroids.some(a => !a.isShootingStar)) nextLevel();
 }
 
 // ── Draw ──────────────────────────────────────────────────────────────────────

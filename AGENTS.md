@@ -20,5 +20,5 @@ Vanilla HTML5 Canvas Asteroids clone: one HTML page (`index.html`) and one scrip
 ## Conventions and cautions
 
 - Player-facing text is Spanish (`NIVEL`, `PUNTAJE`, `GAME OVER`). Keep new UI copy in Spanish unless asked otherwise.
-- `README.md` advertises power-ups and "estrella fugaz" asteroids, but `game.js` implements neither. The only entities are `Ship`, `Bullet`, `Asteroid`, and `Particle`.
+- Entities: `Ship`, `Bullet`, `Asteroid`, `ShootingStar`, `SpeedPowerUp`, `Particle`. `ShootingStar` extends `Asteroid` (size 2, ~210 px/s, 7 s TTL after which it dies without points, 200 points, splits into two size-1 asteroids). It spawns from level 2 with 35% chance per level, max one active, entering from a random edge. Level completion ignores it: `nextLevel()` runs when no non-star asteroids remain and clears the array.
 - All in-game visuals are vector-drawn canvas paths; there are no sprite or audio assets (only the separate `favicon.svg`). The dependency-free setup is intentional, so adding a runtime dependency or build step is a design change.
