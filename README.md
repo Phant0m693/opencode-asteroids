@@ -54,6 +54,7 @@ Luego visita `http://localhost:3000`.
 | Power-up | Efecto | Cómo se obtiene |
 | --- | --- | --- |
 | **Velocidad** (rayo cian) | La nave se propulsa al doble de velocidad durante 5 segundos. Se pierde al morir y el HUD muestra el tiempo restante. | Al destruir un asteroide puede aparecer un pickup flotante (12 % de probabilidad, 12 s en pantalla); la nave lo recoge al tocarlo. Volver a recogerlo reinicia el temporizador a 5 s. |
+| **Escudo** (escudo verde) | Anillo protector durante 6 segundos: desintegra asteroides y estrellas fugaces al contacto con puntos, división y drops normales. No se gasta con el impacto y el HUD muestra el tiempo restante. Se pierde al morir. | Al destruir un asteroide puede aparecer un pickup flotante (8 % de probabilidad, 12 s en pantalla, máximo 1 en campo); la nave lo recoge al tocarlo. Volver a recogerlo reinicia el temporizador a 6 s. |
 
 ## Características
 
@@ -61,3 +62,4 @@ Luego visita `http://localhost:3000`.
 - Asteroides se parten en fragmentos más pequeños al ser destruidos
 - Partículas de explosión al destruir asteroides
 - Estrella fugaz dorada: rápida, vale 200 puntos y desaparece a los pocos segundos
+- Escudo verde: anillo temporal que desintegra asteroides al contacto con puntos y división normales
