@@ -29,6 +29,166 @@ const dist  = (a, b)   => Math.hypot(a.x - b.x, a.y - b.y);
 const rand  = (min, max) => min + Math.random() * (max - min);
 const randInt = (min, max) => Math.floor(rand(min, max + 1));
 
+// ── Skins de nave ─────────────────────────────────────────────────────────────
+// Puramente cosmético: silueta, colores de casco/detalle, llama del propulsor
+// y estela del power-up "Velocidad". El radio de colisión (12) y la salida de
+// bala (NOSE 21) no cambian entre skins.
+const SKIN_KEY = 'asteroids.skin';
+const SKIN_NOTICE_DURATION = 1.5;
+
+const SKINS = [
+  {
+    id: 'clasica',
+    name: 'Clásica',
+    hull: '#ffffff',
+    detail: null,
+    trail: '79, 227, 255',
+    flame: 'rgba(255, 130, 0, 0.85)',
+    flameX: -8,
+    flameHalf: 4,
+    flameMin: 6,
+    flameMax: 14,
+    hullPath() {
+      ctx.beginPath();
+      ctx.moveTo(20, 0);    // nariz
+      ctx.lineTo(-12, -9);  // ala izquierda
+      ctx.lineTo(-7, 0);    // muesca trasera
+      ctx.lineTo(-12, 9);   // ala derecha
+      ctx.closePath();
+    },
+    detailPath: null,
+  },
+  {
+    id: 'neon',
+    name: 'Neón',
+    hull: '#4fe3ff',
+    detail: '#ffffff',
+    trail: '79, 227, 255',
+    flame: 'rgba(120, 240, 255, 0.9)',
+    flameX: -7,
+    flameHalf: 3,
+    flameMin: 6,
+    flameMax: 14,
+    hullPath() {
+      // Dardo afilado con alerones traseros
+      ctx.beginPath();
+      ctx.moveTo(22, 0);    // nariz
+      ctx.lineTo(-4, -4);   // flanco
+      ctx.lineTo(-12, -10); // alerón izquierdo
+      ctx.lineTo(-7, 0);    // muesca trasera
+      ctx.lineTo(-12, 10);  // alerón derecho
+      ctx.lineTo(-4, 4);    // flanco
+      ctx.closePath();
+    },
+    detailPath() {
+      // Cabina en rombo
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(2, -3);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(2, 3);
+      ctx.closePath();
+    },
+  },
+  {
+    id: 'dorada',
+    name: 'Dorada',
+    hull: '#ffd24a',
+    detail: '#fff3c4',
+    trail: '255, 210, 74',
+    flame: 'rgba(255, 170, 0, 0.9)',
+    flameX: -9,
+    flameHalf: 4,
+    flameMin: 6,
+    flameMax: 14,
+    hullPath() {
+      // Flecha ancha con cola bifurcada
+      ctx.beginPath();
+      ctx.moveTo(18, 0);     // nariz
+      ctx.lineTo(-6, -12);   // ala izquierda
+      ctx.lineTo(-4, -3);    // interior
+      ctx.lineTo(-12, -6);   // punta superior de la cola
+      ctx.lineTo(-9, 0);     // muesca de la cola
+      ctx.lineTo(-12, 6);    // punta inferior de la cola
+      ctx.lineTo(-4, 3);     // interior
+      ctx.lineTo(-6, 12);    // ala derecha
+      ctx.closePath();
+    },
+    detailPath() {
+      // Línea central
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-4, 0);
+    },
+  },
+  {
+    id: 'carmesi',
+    name: 'Carmesí',
+    hull: '#ff5470',
+    detail: '#ffb3c1',
+    trail: '255, 84, 112',
+    flame: 'rgba(255, 80, 60, 0.9)',
+    flameX: -6,
+    flameHalf: 3,
+    flameMin: 6,
+    flameMax: 14,
+    hullPath() {
+      // Interceptor angular con aletas dobles
+      ctx.beginPath();
+      ctx.moveTo(20, 0);    // nariz
+      ctx.lineTo(0, -5);    // flanco superior
+      ctx.lineTo(-3, -11);  // aleta superior
+      ctx.lineTo(-8, -5);   // interior
+      ctx.lineTo(-6, 0);    // muesca trasera
+      ctx.lineTo(-8, 5);    // interior
+      ctx.lineTo(-3, 11);   // aleta inferior
+      ctx.lineTo(0, 5);     // flanco inferior
+      ctx.closePath();
+    },
+    detailPath() {
+      // Cabina triangular
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(4, -2);
+      ctx.lineTo(4, 2);
+      ctx.closePath();
+    },
+  },
+];
+
+function getSkin() {
+  return SKINS[skinIndex] || SKINS[0];
+}
+
+function loadSkinIndex() {
+  try {
+    if (typeof localStorage === 'undefined') return 0;
+    const id = localStorage.getItem(SKIN_KEY);
+    const i = SKINS.findIndex(s => s.id === id);
+    return i >= 0 ? i : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveSkinIndex() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(SKIN_KEY, getSkin().id);
+  } catch {
+    // Sin almacenamiento disponible: la skin sigue valiendo en memoria
+  }
+}
+
+function cycleSkin() {
+  skinIndex = (skinIndex + 1) % SKINS.length;
+  saveSkinIndex();
+  skinNotice = SKIN_NOTICE_DURATION;
+}
+
+let skinIndex = loadSkinIndex();
+let skinNotice = 0;
+
 // ── Bullet ────────────────────────────────────────────────────────────────────
 class Bullet {
   constructor(x, y, angle) {
@@ -257,14 +417,10 @@ class Ship {
     return [new Bullet(ox, oy, this.angle)];
   }
 
-  // Silueta clásica: triángulo con muesca trasera (usa la transformación actual)
+  // Dibuja la silueta de la skin activa (usa la transformación actual)
+  // (compatibilidad: delega en la skin activa)
   drawHull() {
-    ctx.beginPath();
-    ctx.moveTo( 20,  0);   // nariz
-    ctx.lineTo(-12, -9);   // ala izquierda
-    ctx.lineTo( -7,  0);   // muesca trasera
-    ctx.lineTo(-12,  9);   // ala derecha
-    ctx.closePath();
+    getSkin().hullPath();
     ctx.stroke();
   }
 
@@ -273,6 +429,8 @@ class Ship {
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
+    const skin = getSkin();
+
     // Estela/fantasmas mientras rige "Velocidad"
     for (let i = 0; i < this.trail.length; i++) {
       const t = this.trail[i];
@@ -280,29 +438,38 @@ class Ship {
       ctx.save();
       ctx.translate(t.x, t.y);
       ctx.rotate(t.angle);
-      ctx.strokeStyle = `rgba(79, 227, 255, ${alpha.toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${skin.trail}, ${alpha.toFixed(2)})`;
       ctx.lineWidth   = 1.5;
       ctx.lineJoin    = 'round';
-      this.drawHull();
+      skin.hullPath();
+      ctx.stroke();
       ctx.restore();
     }
 
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = skin.hull;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
 
-    this.drawHull();
+    skin.hullPath();
+    ctx.stroke();
+
+    if (skin.detailPath) {
+      ctx.strokeStyle = skin.detail;
+      ctx.lineWidth   = 1;
+      skin.detailPath();
+      ctx.stroke();
+    }
 
     // Llama del propulsor
     if (this.thrusting && Math.random() > 0.35) {
       ctx.beginPath();
-      ctx.moveTo(-8, -4);
-      ctx.lineTo(-8 - rand(6, 14), 0);
-      ctx.lineTo(-8,  4);
-      ctx.strokeStyle = 'rgba(255, 130, 0, 0.85)';
+      ctx.moveTo(skin.flameX, -skin.flameHalf);
+      ctx.lineTo(skin.flameX - rand(skin.flameMin, skin.flameMax), 0);
+      ctx.lineTo(skin.flameX,  skin.flameHalf);
+      ctx.strokeStyle = skin.flame;
       ctx.stroke();
     }
 
@@ -475,6 +642,9 @@ function killShip() {
 
 // ── Update ────────────────────────────────────────────────────────────────────
 function update(dt) {
+  if (skinNotice > 0) skinNotice = Math.max(0, skinNotice - dt);
+  if (pressed('KeyC')) cycleSkin();
+
   if (state === 'gameover') {
     if (pressed('Space')) initGame();
     particles.forEach(p => p.update(dt));
@@ -554,18 +724,15 @@ function update(dt) {
 
 // ── Draw ──────────────────────────────────────────────────────────────────────
 function drawLifeIcon(x, y) {
+  const skin = getSkin();
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-Math.PI / 2);
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth   = 1.2;
+  ctx.scale(0.45, 0.45);
+  ctx.strokeStyle = skin.hull;
+  ctx.lineWidth   = 2.6;
   ctx.lineJoin    = 'round';
-  ctx.beginPath();
-  ctx.moveTo( 9,  0);
-  ctx.lineTo(-6, -5);
-  ctx.lineTo(-3,  0);
-  ctx.lineTo(-6,  5);
-  ctx.closePath();
+  skin.hullPath();
   ctx.stroke();
   ctx.restore();
 }
@@ -580,6 +747,13 @@ function drawHUD() {
   if (speedTimer > 0) {
     ctx.fillStyle = '#4fe3ff';
     ctx.fillText(`VELOCIDAD  ${speedTimer.toFixed(1)}s`, 14, 46);
+    ctx.fillStyle = '#fff';
+  }
+
+  if (skinNotice > 0) {
+    const skin = getSkin();
+    ctx.fillStyle = skin.hull;
+    ctx.fillText(`ASPECTO  ${skin.name.toUpperCase()}`, 14, speedTimer > 0 ? 66 : 46);
     ctx.fillStyle = '#fff';
   }
 

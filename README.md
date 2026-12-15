@@ -29,6 +29,7 @@ Luego visita `http://localhost:3000`.
 | `←` `→`   | Rotar nave |
 | `↑`       | Propulsar  |
 | `Espacio` | Disparar   |
+| `C`       | Cambiar aspecto de la nave |
 
 ## Puntuación
 
@@ -55,9 +56,14 @@ Luego visita `http://localhost:3000`.
 | --- | --- | --- |
 | **Velocidad** (rayo cian) | La nave se propulsa al doble de velocidad durante 5 segundos. Se pierde al morir y el HUD muestra el tiempo restante. | Al destruir un asteroide puede aparecer un pickup flotante (12 % de probabilidad, 12 s en pantalla); la nave lo recoge al tocarlo. Volver a recogerlo reinicia el temporizador a 5 s. |
 
+## Aspectos de la nave
+
+Pulsa `C` en cualquier momento (partida, pausa de reaparición o `GAME OVER`) para rotar entre los 4 aspectos: **Clásica**, **Neón**, **Dorada** y **Carmesí**. Cada aspecto cambia la silueta, los colores, la llama del propulsor, la estela de Velocidad y los iconos de vidas del HUD, sin alterar la jugabilidad (mismo radio de colisión y misma salida de bala). El HUD muestra `ASPECTO <nombre>` durante 1,5 s al cambiar. La elección se guarda en `localStorage` y se recuerda al recargar.
+
 ## Características
 
 - 3 vidas con invencibilidad temporal al reaparecer (parpadeo)
 - Asteroides se parten en fragmentos más pequeños al ser destruidos
 - Partículas de explosión al destruir asteroides
 - Estrella fugaz dorada: rápida, vale 200 puntos y desaparece a los pocos segundos
+- 4 aspectos de nave con `C` (Clásica, Neón, Dorada, Carmesí), con persistencia en `localStorage`
