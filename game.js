@@ -254,6 +254,11 @@ class Ship {
     const NOSE = 21;
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
+    // "Triple disparo": abanico de 3 balas (±8°) que viajan en línea recta
+    if (tripleTimer > 0) {
+      return [this.angle - TRIPLE_SPREAD, this.angle, this.angle + TRIPLE_SPREAD]
+        .map(a => new Bullet(ox, oy, a));
+    }
     return [new Bullet(ox, oy, this.angle)];
   }
 
@@ -313,7 +318,7 @@ class Ship {
 // ── Power-up "Velocidad" ──────────────────────────────────────────────────────
 const SPEED_DURATION  = 5;     // s que dura el efecto
 const SPEED_DROP_CHANCE = 0.12; // probabilidad de caída al destruir un asteroide
-const SPEED_MAX_ON_FIELD = 2;  // pickups simultáneos como máximo
+const SPEED_MAX_ON_FIELD = 2;  // pickups simultáneos como máximo (compartido entre power-ups)
 
 class SpeedPowerUp {
   constructor(x, y) {
@@ -360,6 +365,57 @@ class SpeedPowerUp {
   }
 }
 
+// ── Power-up "Triple disparo" ───────────────────────────────────────────────
+const TRIPLE_DURATION    = 5;     // s que dura el efecto
+const TRIPLE_DROP_CHANCE = 0.12; // probabilidad de caída al destruir un asteroide
+const TRIPLE_SPREAD      = 0.14;  // apertura del abanico en radianes (~8°)
+
+class TripleShotPowerUp {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.radius = 10;
+    this.ttl = 12;   // s en el campo antes de desaparecer
+    this.rot = 0;
+    this.dead = false;
+  }
+
+  update(dt) {
+    this.rot += dt * 1.5;
+    this.ttl -= dt;
+    if (this.ttl <= 0) this.dead = true;
+  }
+
+  draw() {
+    // Parpadea en los últimos 3 s a modo de aviso
+    if (this.ttl < 3 && Math.floor(this.ttl * 8) % 2 === 0) return;
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(Math.sin(this.rot) * 0.25);
+    // Pulso suave de tamaño
+    const s = 1 + Math.sin(this.rot * 2) * 0.12;
+    ctx.scale(s, s);
+    ctx.strokeStyle = '#ff5fd2';
+    ctx.fillStyle = 'rgba(255, 95, 210, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Tres trayectorias en abanico: líneas desde la base con punta rellena
+    const tips = [[-6, -8], [0, -10], [6, -8]];
+    for (const [tx, ty] of tips) {
+      ctx.beginPath();
+      ctx.moveTo(0, 8);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(tx, ty, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
 // ── Partículas (explosión) ────────────────────────────────────────────────────
 class Particle {
   constructor(x, y) {
@@ -397,7 +453,8 @@ let ship, bullets, asteroids, particles, powerUps;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
-let speedTimer = 0;   // tiempo restante del power-up "Velocidad" (0 = inactivo)
+let speedTimer = 0;    // tiempo restante del power-up "Velocidad" (0 = inactivo)
+let tripleTimer = 0;   // tiempo restante del power-up "Triple disparo" (0 = inactivo)
 
 function spawnAsteroids(count) {
   const SAFE_DIST = 130;
@@ -436,6 +493,7 @@ function initGame() {
   particles = [];
   powerUps    = [];
   speedTimer  = 0;
+  tripleTimer = 0;
   score  = 0;
   lives  = 3;
   level  = 1;
@@ -449,7 +507,7 @@ function nextLevel() {
   bullets   = [];
   particles = [];
   powerUps  = [];
-  // speedTimer se conserva: el efecto sigue corriendo entre niveles
+  // speedTimer y tripleTimer se conservan: los efectos siguen entre niveles
   ship.reset();
   asteroids = [];   // descarta una estrella fugaz solitaria al cerrar el nivel
   spawnAsteroids(3 + level);
@@ -462,7 +520,8 @@ function explode(x, y, count = 8) {
 
 function killShip() {
   explode(ship.x, ship.y, 14);
-  speedTimer = 0;   // "Velocidad" se pierde al morir
+  speedTimer = 0;    // "Velocidad" se pierde al morir
+  tripleTimer = 0;   // "Triple disparo" se pierde al morir
   ship.dead = true;
   lives--;
   if (lives <= 0) {
@@ -498,6 +557,7 @@ function update(dt) {
   }
 
   if (speedTimer > 0) speedTimer = Math.max(0, speedTimer - dt);
+  if (tripleTimer > 0) tripleTimer = Math.max(0, tripleTimer - dt);
 
   ship.update(dt);
   bullets.forEach(b => b.update(dt));
@@ -509,11 +569,12 @@ function update(dt) {
   particles = particles.filter(p => !p.dead);
   powerUps  = powerUps.filter(p => !p.dead);
 
-  // Nave vs power-up "Velocidad": recogerlo (re)inicia el efecto en 5 s
+  // Nave vs power-ups: recogerlos (re)inicia el efecto en 5 s
   for (const p of powerUps) {
     if (!p.dead && dist(ship, p) < ship.radius + p.radius) {
       p.dead = true;
-      speedTimer = SPEED_DURATION;
+      if (p instanceof TripleShotPowerUp) tripleTimer = TRIPLE_DURATION;
+      else speedTimer = SPEED_DURATION;
       explode(p.x, p.y, 6);
     }
   }
@@ -528,9 +589,14 @@ function update(dt) {
         a.dead = true;
         score += a.points;
         explode(a.x, a.y, a.size * 5);
-        // El asteroide puede soltar el power-up "Velocidad"
-        if (powerUps.length < SPEED_MAX_ON_FIELD && Math.random() < SPEED_DROP_CHANCE)
-          powerUps.push(new SpeedPowerUp(a.x, a.y));
+        // El asteroide puede soltar un power-up ("Velocidad" o "Triple disparo")
+        if (powerUps.length < SPEED_MAX_ON_FIELD) {
+          const roll = Math.random();
+          if (roll < SPEED_DROP_CHANCE)
+            powerUps.push(new SpeedPowerUp(a.x, a.y));
+          else if (roll < SPEED_DROP_CHANCE + TRIPLE_DROP_CHANCE)
+            powerUps.push(new TripleShotPowerUp(a.x, a.y));
+        }
         newAsteroids.push(...a.split());
       }
     }
@@ -580,6 +646,12 @@ function drawHUD() {
   if (speedTimer > 0) {
     ctx.fillStyle = '#4fe3ff';
     ctx.fillText(`VELOCIDAD  ${speedTimer.toFixed(1)}s`, 14, 46);
+    ctx.fillStyle = '#fff';
+  }
+
+  if (tripleTimer > 0) {
+    ctx.fillStyle = '#ff5fd2';
+    ctx.fillText(`TRIPLE DISPARO  ${tripleTimer.toFixed(1)}s`, 14, speedTimer > 0 ? 66 : 46);
     ctx.fillStyle = '#fff';
   }
 
